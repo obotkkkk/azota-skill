@@ -1,0 +1,259 @@
+[
+ {
+  "i": 0,
+  "type": "fill",
+  "value": "Select * from",
+  "q": "Lệnh SQL để lấy dữ liệu là"
+ },
+ {
+  "i": 1,
+  "type": "fill",
+  "value": "Cascading Style Sheets",
+  "q": "CSS viết tắt của"
+ },
+ {
+  "i": 2,
+  "type": "fill",
+  "value": "Src",
+  "q": "Thuộc tính dùng để chỉ đường dẫn ảnh là"
+ },
+ {
+  "i": 3,
+  "type": "fill",
+  "value": "<br>",
+  "q": "Thẻ xuống dòng trong HTML là"
+ },
+ {
+  "i": 4,
+  "type": "fill",
+  "value": "<h1>",
+  "q": "Thẻ dùng để tạo tiêu đề lớn nhất là"
+ },
+ {
+  "i": 5,
+  "type": "mc",
+  "text": "Hyper Text Markup Language",
+  "q": "HTML là viết tắt của?"
+ },
+ {
+  "i": 6,
+  "type": "mc",
+  "text": "Hiển thị ảnh",
+  "q": "Thẻ <img> dùng để làm gì?"
+ },
+ {
+  "i": 7,
+  "type": "mc",
+  "text": "<a>",
+  "q": "Thẻ nào dùng để tạo liên kết trong HTML?"
+ },
+ {
+  "i": 8,
+  "type": "mc",
+  "text": "Trang trí giao diện",
+  "q": "CSS dùng để làm"
+ },
+ {
+  "i": 9,
+  "type": "mc",
+  "text": "Ngôn ngữ truy vấn cơ sở dữ liệu",
+  "q": "SQL là gì?"
+ },
+ {
+  "i": 10,
+  "type": "essay",
+  "value": "<!DOCTYPE html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Trang đầu tiên</title>\n</head>\n<body>\n  <h1>Xin chào</h1>\n  <p>Đây là nội dung trang web.</p>\n</body>\n</html>\n\n- <!DOCTYPE html>: khai báo chuẩn HTML5.\n- <html>: phần tử gốc chứa toàn bộ trang.\n- <head>: chứa thông tin mô tả trang (charset, title, liên kết CSS...), không hiển thị trực tiếp.\n- <body>: chứa nội dung hiển thị trên trình duyệt (văn bản, hình ảnh, liên kết...).",
+  "q": "Trình bày cấu trúc cơ bản của một trang HTML."
+ },
+ {
+  "i": 11,
+  "type": "essay",
+  "value": "HTML (HyperText Markup Language) là ngôn ngữ đánh dấu dùng để xây dựng cấu trúc và nội dung của trang web: tiêu đề, đoạn văn, hình ảnh, bảng, liên kết...\nCSS (Cascading Style Sheets) là ngôn ngữ định kiểu dùng để trang trí, trình bày giao diện: màu sắc, phông chữ, kích thước, bố cục, khoảng cách.\nKhác biệt: HTML tạo \"khung xương\" và nội dung, CSS tạo \"trang phục\" và diện mạo; HTML không quyết định thẩm mỹ, CSS không tạo nội dung. Tách riêng hai phần giúp trang dễ bảo trì, tái sử dụng và thay đổi giao diện mà không phải sửa nội dung.",
+  "q": "Phân biệt HTML và CSS."
+ },
+ {
+  "i": 12,
+  "type": "essay",
+  "value": "SELECT * FROM students;\n\n(Chọn toàn bộ các cột của mọi bản ghi trong bảng students. Nếu chỉ cần một số cột: SELECT ma_sv, ho_ten FROM students;)",
+  "q": "Viết câu lệnh SQL để lấy tất cả dữ liệu từ bảng students."
+ },
+ {
+  "i": 13,
+  "type": "essay",
+  "value": "JavaScript là ngôn ngữ lập trình chạy trên trình duyệt, giúp trang web có tính tương tác và động:\n- Thao tác DOM: thay đổi nội dung, cấu trúc, kiểu dáng HTML ngay khi trang đang chạy.\n- Xử lý sự kiện: phản hồi click, gõ phím, di chuột; kiểm tra dữ liệu trong form trước khi gửi.\n- Tạo hiệu ứng, hoạt ảnh, slideshow, menu, tab, bộ lọc tìm kiếm.\n- Giao tiếp bất đồng bộ với máy chủ (fetch/AJAX) để tải dữ liệu mà không nạp lại trang.\n- Xây dựng ứng dụng web (SPA) và cả lập trình phía máy chủ với Node.js.",
+  "q": "Nêu vai trò của JavaScript trong web."
+ },
+ {
+  "i": 14,
+  "type": "essay",
+  "value": "<img src=\"hinhanh.jpg\" alt=\"Mô tả hình ảnh\" width=\"300\" height=\"200\">\n\n- src: đường dẫn tới tệp ảnh (bắt buộc).\n- alt: văn bản thay thế, hiển thị khi ảnh không tải được và hỗ trợ trình đọc màn hình.\n- width, height: kích thước hiển thị của ảnh.",
+  "q": "Viết đoạn HTML hiển thị một hình ảnh có m"
+ },
+ {
+  "i": 15,
+  "type": "multi",
+  "texts": [
+   "<ul>",
+   "<li>",
+   "<dl>",
+   "<ol>"
+  ],
+  "q": "Các thẻ tạo danh sách:"
+ },
+ {
+  "i": 16,
+  "type": "multi",
+  "texts": [
+   "<div>",
+   "<span>",
+   "<p>"
+  ],
+  "q": "Các thẻ HTML hợp lệ là:"
+ },
+ {
+  "i": 17,
+  "type": "multi",
+  "texts": [
+   "alt",
+   "src",
+   "width"
+  ],
+  "q": "Các thuộc tính của thẻ <img> gồm:"
+ },
+ {
+  "i": 18,
+  "type": "multi",
+  "texts": [
+   "INNER JOIN",
+   "RIGHT JOIN",
+   "LEFT JOIN"
+  ],
+  "q": "Các loại JOIN trong SQL:"
+ },
+ {
+  "i": 19,
+  "type": "multi",
+  "texts": [
+   "JavaScript",
+   "CSS",
+   "Python",
+   "HTML"
+  ],
+  "q": "Các ngôn ngữ lập trình web phổ biến:"
+ },
+ {
+  "i": 20,
+  "type": "tf",
+  "rows": [
+   {
+    "text": "a) JavaScript có thể thao tác DOM",
+    "val": 0
+   },
+   {
+    "text": "b) JavaScript là ngôn ngữ đánh dấu",
+    "val": 1
+   },
+   {
+    "text": "c) JavaScript tạo tương tác cho web",
+    "val": 0
+   },
+   {
+    "text": "d) JavaScript chạy trên trình duyệt",
+    "val": 0
+   }
+  ],
+  "q": ""
+ },
+ {
+  "i": 21,
+  "type": "tf",
+  "rows": [
+   {
+    "text": "a) CSS có thể thay đổi màu chữ",
+    "val": 0
+   },
+   {
+    "text": "b) CSS có thể thay đổi kích thước",
+    "val": 0
+   },
+   {
+    "text": "c) CSS dùng để trang trí giao diện",
+    "val": 0
+   },
+   {
+    "text": "d) CSS dùng để truy vấn dữ liệu",
+    "val": 1
+   }
+  ],
+  "q": "Về CSS"
+ },
+ {
+  "i": 22,
+  "type": "tf",
+  "rows": [
+   {
+    "text": "a) <p> dùng để tạo đoạn văn",
+    "val": 0
+   },
+   {
+    "text": "b) <img> dùng để tạo bảng",
+    "val": 1
+   },
+   {
+    "text": "c) <a> dùng để tạo liên kết",
+    "val": 0
+   },
+   {
+    "text": "d) <ul> dùng để tạo danh sách",
+    "val": 0
+   }
+  ],
+  "q": "Về thẻ HTML"
+ },
+ {
+  "i": 23,
+  "type": "tf",
+  "rows": [
+   {
+    "text": "a) SQL dùng để truy vấn dữ liệu",
+    "val": 0
+   },
+   {
+    "text": "b) SQL có thể thêm dữ liệu",
+    "val": 0
+   },
+   {
+    "text": "c) SQL có thể xóa dữ liệu",
+    "val": 0
+   },
+   {
+    "text": "d) SQL không thể cập nhật dữ liệu",
+    "val": 1
+   }
+  ],
+  "q": "Về SQL"
+ },
+ {
+  "i": 24,
+  "type": "tf",
+  "rows": [
+   {
+    "text": "a) HTML là ngôn ngữ đánh dấu",
+    "val": 0
+   },
+   {
+    "text": "b) HTML dùng để xử lý logic",
+    "val": 1
+   },
+   {
+    "text": "c) )HTML là ngôn ngữ lập trình",
+    "val": 1
+   },
+   {
+    "text": "d) HTML dùng để tạo cấu trúc trang web",
+    "val": 0
+   }
+  ],
+  "q": "Về HTML"
+ }
+]

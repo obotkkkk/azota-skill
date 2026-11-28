@@ -1,0 +1,12 @@
+# thông tin cá nhân / phiên chạy
+config.md
+runs/*
+!runs/.gitkeep
+*.log
+
+# đáp án riêng cho từng đề (bỏ comment nếu không muốn public)
+# banks/*.json
+
+# môi trường
+node_modules/
+.DS_Store

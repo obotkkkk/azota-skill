@@ -1,0 +1,16 @@
+{
+  "name": "azota-runner",
+  "version": "1.0.0",
+  "description": "Tự động hoá làm đề thi Azota (trắc nghiệm, nhiều đáp án, điền từ, đúng/sai, tự luận) bằng Playwright + Chromium",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "azota-run": "scripts/azota_run.mjs" },
+  "scripts": {
+    "start": "node scripts/azota_run.mjs",
+    "dry": "node scripts/azota_run.mjs --dry",
+    "vdisplay": "bash scripts/vdisplay.sh start"
+  },
+  "dependencies": { "playwright-core": "^1.49.0" },
+  "engines": { "node": ">=18" },
+  "keywords": ["azota", "automation", "playwright", "exam", "vietnam"]
+}

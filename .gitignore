@@ -4,8 +4,9 @@ runs/*
 !runs/.gitkeep
 *.log
 
-# đáp án riêng cho từng đề (bỏ comment nếu không muốn public)
-# banks/*.json
+# đáp án riêng cho từng đề — không public
+banks/*.json
+!banks/.gitkeep
 
 # môi trường
 node_modules/

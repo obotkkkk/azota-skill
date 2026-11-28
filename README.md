@@ -16,10 +16,27 @@ tự đăng nhập, chặn quảng cáo 2 lớp, bật chống DevTools, verify 
 
 ## Cài đặt
 
+Cài một lần bằng script (tự cài `playwright-core`, bật màn hình ảo nếu cần, tạo `config.md`, smoke test):
+
 ```bash
-npm i playwright-core            # hoặc dùng playwright-core có sẵn của máy
-sudo apt-get install -y xvfb x11vnc   # (tuỳ chọn) màn hình ảo khi không có màn hình thật
-cp config.example.md config.md   # rồi sửa thông tin của bạn
+bash scripts/install.sh
+```
+
+Hoặc thủ công:
+
+```bash
+npm i playwright-core                  # hoặc dùng playwright-core có sẵn của máy
+sudo apt-get install -y xvfb x11vnc     # (tuỳ chọn) màn hình ảo khi không có màn hình thật
+cp config.example.md config.md          # rồi sửa thông tin của bạn
+```
+
+### Cài như skill cho pi (`/skill:azota`)
+
+```bash
+git clone https://github.com/obotkkkk/azota-skill
+cp -r azota-skill ~/.free-pi/agent/skills/azota
+bash ~/.free-pi/agent/skills/azota/scripts/install.sh
+# trong pi:  /skill:azota
 ```
 
 Yêu cầu: Linux + Chromium (`/usr/lib/chromium/chromium` hoặc đặt `AZOTA_CHROMIUM`), Node ≥ 18.
@@ -28,6 +45,7 @@ Yêu cầu: Linux + Chromium (`/usr/lib/chromium/chromium` hoặc đặt `AZOTA_
 
 ```bash
 node scripts/azota_run.mjs                     # chạy theo config.md
+node scripts/azota_run.mjs --fast              # TEST: nộp ngay sau khi verify (nhanh nhất)
 node scripts/azota_run.mjs --dry               # chỉ quét + điền + verify, KHÔNG nộp
 node scripts/azota_run.mjs --minutes=9 --attempts=2 --min-score=8
 bash scripts/vdisplay.sh start                 # màn hình ảo :99 + x11vnc :5900 (cho máy không màn hình)
@@ -50,7 +68,7 @@ quét đề → khớp đáp án **theo nội dung** (đề Azota đảo câu + 
 | Điểm tối thiểu | mốc điểm yêu cầu (VD `8`) |
 | Thời gian làm bài (phút) | nộp sau ~85% thời gian này |
 | File đáp án | `banks/<hash>.json` |
-| Gửi Discord | `1` = gửi thông báo qua webhook |
+| Gửi Discord | `1` = gửi thông báo qua webhook (`AZOTA_DISCORD_WEBHOOK`) |
 
 ## Kho đáp án `banks/<hash>.json`
 

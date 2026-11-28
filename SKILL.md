@@ -15,6 +15,7 @@ Tự động hoá làm đề Azota bằng **hồ sơ Chromium `azota`** (giữ l
 
 ```bash
 node scripts/azota_run.mjs                 # chạy theo config.md
+node scripts/azota_run.mjs --fast          # TEST: nộp NGAY sau khi verify (không giả lập thời gian)
 node scripts/azota_run.mjs --dry           # chỉ điền + verify, KHÔNG nộp
 node scripts/azota_run.mjs --minutes=9 --attempts=2 --min-score=8
 AXOTA_PROFILE=/duong/dan/profile node scripts/azota_run.mjs   # đổi hồ sơ Chromium
@@ -37,7 +38,7 @@ Sửa trực tiếp; các trường (bảng markdown, một dòng một trườn
 | Mật khẩu bài thi | mật khẩu mở đề (nếu có) |
 | Số lần làm | số lượt cần làm |
 | Điểm tối thiểu | mốc điểm yêu cầu (VD 8) |
-| Thời gian làm bài (phút) | nộp sau ~85% thời gian này |
+| Thời gian làm bài (phút) | nộp sau ~85% thời gian này (bỏ qua khi dùng `--fast`) |
 | File đáp án | `banks/<hash>.json` (bỏ trống = tự dùng theo hash) |
 | Gửi Discord | `1` để gửi kết quả qua `scripts/notify.mjs` |
 
@@ -117,6 +118,16 @@ Biến môi trường: `AZOTA_PROFILE`, `AZOTA_PORT` (mặc định 9333), `AZOT
 | Nhiều đáp án 0/5 | click theo toạ độ cũ — dùng `setMultiSingle` (đo lại từng nút) |
 | Hết lượt / quá đông học sinh | chờ 60–90s, thử lại; đề giới hạn 1 lượt thì dừng và báo |
 | Sai mật khẩu đề | `enterExam` trả `wrong_password` — sửa `Mật khẩu bài thi` trong config.md |
+
+## Màn hình ảo khi không có màn hình thật
+
+```bash
+bash scripts/vdisplay.sh start     # Xvfb :99 (1400x1000) + x11vnc :5900
+vncviewer localhost:5900           # xem trực tiếp cửa sổ Chromium
+AZOTA_DISPLAY=:99 node scripts/azota_run.mjs
+```
+
+`openBrowser()` tự dùng `:99` nếu socket `/tmp/.X11-unix/X99` tồn tại, nên chỉ cần bật màn ảo trước.
 
 ## Kết quả & log
 

@@ -385,7 +385,11 @@ export async function fillTexts(page, plan) {
         const soft = (x) => (x || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
         const tight = (x) => soft(x).replace(/[^a-z0-9<>\/\-_.]/g, '');
         const want = soft(p.text);
-        let hit = rows.findIndex((r) => soft((r.querySelector('.answer-content') || r).innerText) === want);
+        let hit = -1;
+        if (p.markup) {                                    // câu mà text các phương án giống nhau -> chọn theo HTML
+          hit = rows.findIndex((r) => ((r.querySelector('.answer-content') || r).innerHTML || '').includes(p.markup));
+        }
+        if (hit < 0) hit = rows.findIndex((r) => soft((r.querySelector('.answer-content') || r).innerText) === want);
         if (hit < 0) hit = rows.findIndex((r) => tight((r.querySelector('.answer-content') || r).innerText) === tight(want));   // bỏ khác biệt dấu cách/entity
         if (hit < 0) {                                                                                                          // cuối cùng: tiền tố chung dài nhất
           let best = -1, bl = 0;
@@ -403,6 +407,33 @@ export async function fillTexts(page, plan) {
     }
     return { typed, mc, errs };
   }, plan).catch((e) => ({ typed: 0, mc: 0, errs: ['eval:' + String(e).slice(0, 40)] }));
+}
+
+// Chọn trắc nghiệm 1 đáp án bằng CHUỘT THẬT (một số đề Angular bỏ qua click JS)
+export async function setMcMouse(page, clicks) {
+  // clicks: [[questionIdx, optionIdx], ...]
+  const box = (qi, ri) => page.evaluate(([qi, ri]) => {
+    const q = [...document.querySelectorAll('.azt-question')][qi];
+    const r = q && [...q.querySelectorAll('.item-answer')][ri];
+    const b = r && r.querySelector('button');
+    if (!b) return null;
+    try { b.scrollIntoView({ block: 'center' }); } catch (e) { }
+    const k = b.getBoundingClientRect();
+    return { x: k.x + k.width / 2, y: k.y + k.height / 2, sel: String(b.className).includes('selected') };
+  }, [qi, ri]).catch(() => null);
+  let ok = 0; const errs = [];
+  for (const [qi, ri] of clicks) {
+    let done = false;
+    for (let t = 0; t < 3 && !done; t++) {
+      const b = await box(qi, ri);
+      if (!b) { errs.push('nobox' + qi); break; }
+      if (b.sel) { done = true; ok++; break; }
+      await page.mouse.click(b.x, b.y);
+      await sleep(110);
+    }
+    if (!done && !errs.some((e) => e.endsWith(String(qi)))) errs.push('mc' + qi);
+  }
+  return { ok, errs };
 }
 
 export async function setMultiSingle(page, groups) {

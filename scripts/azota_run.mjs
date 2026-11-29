@@ -136,6 +136,20 @@ for (let k = 1; k <= cfg.attempts; k++) {
   log('khớp ' + plan.length + '/' + bank.length + ' câu' + (miss.length ? ' | thiếu: ' + miss.slice(0, 3).join(' / ') : ''));
 
   const r1 = await A.fillTexts(page, plan);
+  // chọn lại trắc nghiệm bằng chuột thật (JS click có thể bị Angular bỏ qua)
+  const mcList = [];
+  for (const p of plan) {
+    if (p.type !== 'mc') continue;
+    const q = qs[p.dom]; if (!q) continue;
+    const soft = (x) => A.N(x);
+    let ri = p.markup ? -1 : q.rows.findIndex((r) => soft(r.txt) === soft(p.text));
+    if (ri < 0 && p.text) ri = q.rows.findIndex((r) => soft(r.txt).startsWith(soft(p.text).slice(0, 25)));
+    if (ri >= 0) mcList.push([p.dom, ri]);
+  }
+  if (mcList.length) {
+    const mr2 = await A.setMcMouse(page, mcList);
+    if (mr2.errs.length) log('mc chuột: ' + mr2.ok + '/' + mcList.length + ' | lỗi ' + mr2.errs.slice(0, 4).join(','));
+  }
   const multiGroups = [], tfClicks = [];
   for (const p of plan) {
     const q = qs[p.dom]; if (!q) continue;
@@ -169,6 +183,57 @@ for (let k = 1; k <= cfg.attempts; k++) {
   log('verify: ' + (bad.length ? bad.join(', ') : 'toàn bộ ' + plan.length + ' câu OK'));
 
   if (DRY) { log('--dry: dừng, KHÔNG nộp'); results.push({ attempt: k, state: 'dry', nq: qs.length, matched: plan.length, verifyBad: bad }); break; }
+
+  // ===== CỔNG KIỂM TRA TRƯỚC KHI NỘP: phải chọn ĐỦ và ĐÚNG đáp án rồi mới nộp =====
+  const gateCheck = async (tag) => {
+    const pageQs = await A.extract(page);
+    const problems = [];
+    for (const q of pageQs) {
+      const okfilled = await page.evaluate((i) => {
+        const q = [...document.querySelectorAll('.azt-question')][i]; if (!q) return false;
+        const ta = q.querySelector('textarea');
+        if (ta) return ta.value.trim().length > 0;
+        return [...q.querySelectorAll('.item-answer button')].some((b) => String(b.className).includes('selected'));
+      }, q.idx).catch(() => false);
+      if (!okfilled) problems.push('EMPTY:' + (q.idx + 1));
+    }
+    const mism = await A.verify(page, plan);
+    for (const m of mism) problems.push('WRONG:' + m);
+    if (problems.length) log('cổng nộp (' + tag + ') CHƯA ĐẠT: ' + problems.slice(0, 8).join(', ') + (problems.length > 8 ? '…' : ''));
+    return problems;
+  };
+  let gateFailed = false;
+  for (let pass = 1; pass <= 3; pass++) {
+    const probs = await gateCheck('lần ' + pass);
+    if (!probs.length) { log('cổng nộp: ĐỦ ' + plan.length + ' câu + ĐÚNG đáp án → cho phép nộp'); break; }
+    if (pass === 3) {
+      gateFailed = true;
+      log('cổng nộp: KHÔNG đạt sau 3 lần → KHÔNG NỘP lượt này');
+      results.push({ attempt: k, state: 'gate_failed', problems: probs.slice(0, 10) });
+      await notify('⚠️ **Không nộp** (thiếu/sai đáp án ' + probs.length + ' chỗ) ở đề ' + (hash || cfg.examUrl));
+      break;
+    }
+    // sửa: điền text + trắc nghiệm bằng chuột + nhiều đáp án + đúng/sai
+    await A.fillTexts(page, plan.filter((x) => x.type === 'fill' || x.type === 'essay' || x.type === 'mc'));
+    const pageNow = await A.extract(page);
+    const mc = [], mg = [], tf = [];
+    for (const p of plan) {
+      const q = pageNow.find((x) => x.idx === p.dom); if (!q) continue;
+      const rowTexts = q.rows.map((r) => A.N(r.txt));
+      if (p.type === 'mc') {
+        let ri = p.markup ? -1 : rowTexts.findIndex((rt) => rt === A.N(p.text));
+        if (ri < 0 && p.text) ri = rowTexts.findIndex((rt) => rt.startsWith(A.N(p.text).slice(0, 25)));
+        if (ri >= 0) mc.push([p.dom, ri]);
+      }
+      if (p.type === 'multi') mg.push([p.dom, p.texts.map((t) => rowTexts.findIndex((rt) => rt === A.N(t))).filter((i) => i >= 0)]);
+      if (p.type === 'tf') for (const w of p.rows) { const ri = rowTexts.findIndex((rt) => A.stripL(rt).startsWith(A.stripL(w.text).slice(0, 35))); if (ri >= 0) tf.push([p.dom, ri, w.val]); }
+    }
+    if (mc.length) await A.setMcMouse(page, mc);
+    if (mg.length) await A.setMultiSingle(page, mg);
+    if (tf.length) await A.setTfSingle(page, tf);
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  if (gateFailed) continue;
 
   let target = FAST ? 0 : Math.max(60, Math.round(cfg.minutes * 60 * 0.85));
   if (DURATION) { const j = JITTER ? Math.round((Math.random() * 2 - 1) * JITTER) : 0; target = Math.max(30, DURATION + j); log('thời gian lượt: ' + target + 's (' + Math.floor(target / 60) + 'm' + (target % 60) + 's, dao động ±' + JITTER + 's)'); }

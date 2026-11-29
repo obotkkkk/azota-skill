@@ -7,6 +7,13 @@ import { loadConfig } from './config.mjs';
 
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry');
+// Chế độ TEST: không cần giả lập thời gian -> nộp ngay sau khi verify (nhanh nhất có thể)
+const FAST = args.includes('--fast') || process.env.AZOTA_FAST === '1';
+const INCOGNITO = args.includes('--incognito') || process.env.AZOTA_INCOGNITO === '1';
+const argVal = (name, def) => { const a = args.find((x) => x.startsWith('--' + name + '=')); return a ? a.split('=')[1] : def; };
+const DURATION = parseInt(argVal('duration', '0'), 10);          // tổng thời gian 1 lượt (giây)
+const JITTER = parseInt(argVal('jitter', '50'), 10);             // dao động ± giây
+const STRICT = args.includes('--strict');                        // điểm < mốc => dừng, không làm tiếp
 const cfgPath = (args.find((a) => a.startsWith('--config=')) || '').split('=')[1];
 const SKILL = A.SKILL_DIR;
 const cfg = loadConfig(cfgPath || undefined);
@@ -54,7 +61,7 @@ process.on('unhandledRejection', async (e) => { log('PROMISE REJECT: ' + String(
 // ---------- mở trình duyệt (GIỮ MỞ) ----------
 let opened = false;
 for (let i = 0; i < 3 && !opened; i++) {
-  try { const r = await A.openBrowser(cfg.examUrl); opened = true; log('browser: ' + (r.started ? 'khởi động mới' : 'dùng phiên sẵn có') + (r.extension ? ' + extension' : '')); }
+  try { const r = await A.openBrowser(cfg.examUrl, { incognito: INCOGNITO }); opened = true; log('browser: ' + (r.started ? 'khởi động mới' : 'dùng phiên sẵn có') + (r.extension ? ' + extension' : '') + (INCOGNITO ? ' | ẨN DANH (profile tạm: ' + r.profile + ')' : '')); }
   catch (e) { log('mở browser lỗi (lần ' + (i + 1) + '): ' + e.message); await new Promise((r) => setTimeout(r, 3000)); }
 }
 if (!opened) { log('KHÔNG mở được Chromium/CDP — kiểm tra AZOTA_PROFILE, AZOTA_PORT'); process.exit(3); }
@@ -62,12 +69,31 @@ const { ctx, page } = await A.connect();
 log('đã kết nối CDP :' + A.CFG.port + ' | profile ' + A.CFG.profileDir);
 const injected = await A.injectScripts(ctx, { antiDevtools: process.env.INJECT_FILE_JS !== '0' });
 await A.blockAds(ctx);
+if (process.env.AZOTA_VIP_BYPASS !== '0') { try { await A.vipBypass(ctx); log('vip-bypass: MustViewAds=false, CheckVipObject=true'); } catch (e) { log('vip-bypass lỗi'); } }
 log('inject: ' + injected.join(', '));
 
 const li = await A.login(ctx, page, cfg).catch((e) => ({ ok: false, err: String(e) }));
 if (!li.ok) { log('ĐĂNG NHẬP THẤT BẠI — kiểm tra Tài khoản/Mật khẩu trong config.md'); await notify('❌ **Đăng nhập Azota thất bại** — kiểm tra Tài khoản/Mật khẩu trong config.md'); process.exit(4); }
+// --- số lượt: lấy từ chính đề (Azota) thay vì hardcode ---
+const AUTO_ATTEMPTS = (process.env.AZOTA_AUTO_ATTEMPTS === '1') || args.includes('--attempts=auto') || !cfg.attempts;
+if (AUTO_ATTEMPTS) {
+  try {
+    await page.goto(cfg.examUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => { });
+    await page.waitForTimeout(2500);
+    const q = await A.readQuota(page, hash);
+    if (q.remaining != null) {
+      cfg.attempts = Math.max(1, q.remaining);
+      log(`số lượt theo ĐỀ: còn ${q.remaining}/${q.allowed ?? '?'} → sẽ chạy ${cfg.attempts} lượt`);
+    } else if (q.allowed) {
+      cfg.attempts = Math.max(1, q.allowed);
+      log(`số lượt theo đề: cho phép ${q.allowed}`);
+    }
+    if (q.minutes) cfg.minutes = q.minutes;
+    log(`đề: ${q.countQuestion ?? '?'} câu · ${q.minutes ?? '?'} phút · điểm gần nhất ${q.lastMark ?? '—'}`);
+  } catch (e) { log('không đọc được số lượt (' + String(e && e.message).slice(0, 80) + '), dùng mặc định ' + cfg.attempts); }
+}
 log('đăng nhập OK' + (li.already ? ' (phiên sẵn có)' : '') + (li.name ? ' — ' + li.name : ''));
-await notify(`▶️ **Bắt đầu làm đề** ${cfg.examUrl}\n👤 ${cfg.fullName || '?'} · Lớp ${cfg.className || '?'} · ${cfg.attempts} lượt · mốc ${cfg.minScore} điểm · ~${cfg.minutes} phút/lượt`);
+await notify(`▶️ **Bắt đầu làm đề** ${cfg.examUrl}\n👤 ${cfg.fullName || '?'} · Lớp ${cfg.className || '?'} · ${cfg.attempts} lượt · mốc ${cfg.minScore} điểm · ${FAST ? 'chế độ NHANH (nộp ngay)' : '~' + cfg.minutes + ' phút/lượt'}`);
 
 // ---------- chạy từng lượt ----------
 const results = [];
@@ -84,9 +110,22 @@ for (let k = 1; k <= cfg.attempts; k++) {
 
   // khớp câu hỏi theo NỘI DUNG (đề đảo thứ tự mỗi lượt)
   const used = new Set(); const plan = []; const miss = [];
+  const idOf = (q) => { const m = /ID:\s*(\d+)/.exec(q.label + ' ' + q.q); return m ? m[1] : ''; };
   for (const b of bank) {
-    let hit = A.N(b.q) ? qs.findIndex((q) => !used.has(q.idx) && A.N(q.q) === A.N(b.q)) : -1;
+    let hit = -1;
+    if (b.id) hit = qs.findIndex((q) => !used.has(q.idx) && idOf(q) === String(b.id));   // khớp theo ID câu (chính xác nhất)
+    if (hit < 0 && A.N(b.q)) hit = qs.findIndex((q) => !used.has(q.idx) && A.N(q.q) === A.N(b.q));
     if (hit < 0 && A.N(b.q)) hit = qs.findIndex((q) => !used.has(q.idx) && A.N(q.q).slice(0, 30) === A.N(b.q).slice(0, 30));
+    if (hit < 0 && A.N(b.q)) {                     // khoá bank bị cắt cụt: chọn câu có tiền tố chung dài nhất
+      let best = -1, bl = 0;
+      qs.forEach((q) => {
+        if (used.has(q.idx)) return;
+        const a = A.N(q.q), bq = A.N(b.q);
+        let k = 0; while (k < Math.min(a.length, bq.length) && a[k] === bq[k]) k++;
+        if (k > bl) { bl = k; best = q.idx; }
+      });
+      if (bl >= 25) hit = qs.findIndex((q) => q.idx === best);
+    }
     if (hit < 0 && b.type === 'tf') {
       const want = b.rows.map((r) => A.stripL(r.text).slice(0, 30));
       hit = qs.findIndex((q) => !used.has(q.idx) && q.rows.length === want.length && want.every((w) => q.rows.some((r) => A.stripL(r.txt).startsWith(w))));
@@ -110,14 +149,32 @@ for (let k = 1; k <= cfg.attempts; k++) {
   const mr = multiGroups.length ? await A.setMultiSingle(page, multiGroups) : { ok: 0, errs: [] };
   const tr = tfClicks.length ? await A.setTfSingle(page, tfClicks) : { ok: 0, errs: [] };
   log(`gõ ${r1.typed} · 1 đáp án ${r1.mc} · nhiều đáp án ${mr.ok}/${multiGroups.length} · đúng/sai ${tr.ok}/${tfClicks.length}`);
-  const bad = await A.verify(page, plan);
+  let bad = await A.verify(page, plan);
+  if (bad.length) {                        // thử điền lại đúng những câu lỗi (Angular đôi khi bỏ qua click)
+    log('verify lỗi lần 1: ' + bad.join(', ') + ' → điền lại');
+    const badIdx = new Set(bad.map((x) => parseInt(x, 10) - 1));
+    const retry = plan.filter((p) => badIdx.has(p.dom));
+    await A.fillTexts(page, retry.filter((p) => p.type === 'fill' || p.type === 'essay' || p.type === 'mc'));
+    const mg = [], tf = [];
+    for (const p of retry) {
+      const q = qs[p.dom]; if (!q) continue;
+      const rowTexts = q.rows.map((r) => A.N(r.txt));
+      if (p.type === 'multi') mg.push([p.dom, p.texts.map((t) => rowTexts.findIndex((rt) => rt === A.N(t))).filter((i) => i >= 0)]);
+      if (p.type === 'tf') for (const w of p.rows) { const ri = rowTexts.findIndex((rt) => A.stripL(rt).startsWith(A.stripL(w.text).slice(0, 35))); if (ri >= 0) tf.push([p.dom, ri, w.val]); }
+    }
+    if (mg.length) await A.setMultiSingle(page, mg);
+    if (tf.length) await A.setTfSingle(page, tf);
+    bad = await A.verify(page, plan);
+  }
   log('verify: ' + (bad.length ? bad.join(', ') : 'toàn bộ ' + plan.length + ' câu OK'));
 
   if (DRY) { log('--dry: dừng, KHÔNG nộp'); results.push({ attempt: k, state: 'dry', nq: qs.length, matched: plan.length, verifyBad: bad }); break; }
 
-  const target = Math.max(60, Math.round(cfg.minutes * 60 * 0.85));
+  let target = FAST ? 0 : Math.max(60, Math.round(cfg.minutes * 60 * 0.85));
+  if (DURATION) { const j = JITTER ? Math.round((Math.random() * 2 - 1) * JITTER) : 0; target = Math.max(30, DURATION + j); log('thời gian lượt: ' + target + 's (' + Math.floor(target / 60) + 'm' + (target % 60) + 's, dao động ±' + JITTER + 's)'); }
   const el = (Date.now() - t0) / 1000;
-  if (el < target) { log('chờ ' + Math.round(target - el) + 's (thời gian làm bài ~' + cfg.minutes + ' phút)'); await new Promise((r) => setTimeout(r, (target - el) * 1000)); }
+  if (target && el < target) { log('chờ ' + Math.round(target - el) + 's trước khi nộp'); await new Promise((r) => setTimeout(r, (target - el) * 1000)); }
+  else if (FAST) log('--fast: nộp ngay — đã dùng ' + Math.round(el) + 's');
 
   const res = await A.submit(page, (m) => log('[submit] ' + m));
   const row = { attempt: k, mark: res.mark, right: res.right, time: res.time, nq: qs.length, matched: plan.length, verifyBad: bad, at: new Date().toISOString() };
@@ -125,7 +182,10 @@ for (let k = 1; k <= cfg.attempts; k++) {
   log('KẾT QUẢ lượt ' + k + ': ' + res.mark + ' điểm | đúng ' + res.right + ' | ' + res.time);
   await notify(`📝 **${hash || cfg.examUrl}** lượt ${k}/${cfg.attempts} — điểm **${res.mark}** | đúng ${res.right} | ${res.time}`);
 
-  if (res.mark != null && res.mark < cfg.minScore) log('⚠️ dưới điểm tối thiểu ' + cfg.minScore + ' → sẽ làm lại (nếu còn lượt)');
+  if (res.mark != null && res.mark < cfg.minScore) {
+    log('⚠️ dưới điểm tối thiểu ' + cfg.minScore + ' → ' + (STRICT ? 'DỪNG NGAY (--strict)' : 'sẽ làm lại (nếu còn lượt)'));
+    if (STRICT) { await notify('⛔ **Dừng vì điểm dưới mốc**: lượt ' + k + ' được ' + res.mark + ' < ' + cfg.minScore + ' — ' + cfg.examUrl); break; }
+  }
   else if (res.mark != null) log('✅ đạt yêu cầu ≥ ' + cfg.minScore);
 }
 

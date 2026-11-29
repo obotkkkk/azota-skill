@@ -21,6 +21,41 @@ node scripts/azota_run.mjs --minutes=9 --attempts=2 --min-score=8
 AXOTA_PROFILE=/duong/dan/profile node scripts/azota_run.mjs   # đổi hồ sơ Chromium
 ```
 
+### Số lượt lấy từ chính đề (không hardcode)
+
+```bash
+node scripts/azota_run.mjs --attempts=auto      # đọc "Số lượt làm đề của bạn x/y" + GetExamObj.isTakeTestOnce
+```
+`readQuota()` đọc API `FrontExam/GetExamObj` (isTakeTestOnce, countQuestion, minutes) và text UI
+`Số lượt làm đề của bạn x/y` → runner dùng số **còn lại** làm số lượt, không cần bạn nhập tay.
+
+### Bỏ chặn VIP / "xem quảng cáo để làm bài" (đề đông học sinh)
+
+Azota chặn bằng 2 API; `vipBypass(ctx)` giả lập phản hồi (bật mặc định, tắt bằng `AZOTA_VIP_BYPASS=0`):
+
+| API | Trả thật | Ta trả |
+|---|---|---|
+| `FrontExam/MustViewAds?examHashId=…` | `true` (bắt xem ads) | `false` |
+| `FrontVip/CheckVipObject?hashId=…` | `false` (không VIP) | `true` |
+| `VipPackage/GetMyPackage` | không VIP | `isVipStudent: true` |
+
+### Dashboard + xem trực tiếp
+
+```bash
+node scripts/web.mjs            # http://0.0.0.0:8787
+sudo tailscale funnel --bg 8787 # public: https://<node>.<tailnet>.ts.net
+```
+Tab 1: số lượt đã làm, điểm từng lượt, TB/cao nhất, số câu đã trả lời, log. Tab 2: ảnh chụp cửa sổ Azota 3s/lần.
+
+### Báo cáo & tiện ích khác
+
+```bash
+node scripts/report.mjs --hash=35o2dl --log=/tmp/run.out   # bảng điểm + thống kê + gửi Discord
+node scripts/apply_bank.mjs banks/<hash>.json               # điền đáp án vào lượt đang làm (không nộp)
+node scripts/submit_now.mjs                                 # nộp ngay lượt đang làm
+TARGET=20 LOG=/tmp/run.out bash scripts/watchdog.sh          # tự chạy tiếp nếu runner chết
+```
+
 `azota_run.mjs` tự: mở Chromium (profile + extension, CDP 9333) → chặn quảng cáo → nạp anti-DevTools →
 đăng nhập → vào đề (mật khẩu đề / Họ tên / Lớp / popup *Tôi đã hiểu* / *Giám Sát → Xác nhận*) →
 quét đề → khớp đáp án **theo nội dung** → điền 4 dạng câu → **verify toàn bộ** → chờ đủ thời gian → nộp →
@@ -118,6 +153,10 @@ Biến môi trường: `AZOTA_PROFILE`, `AZOTA_PORT` (mặc định 9333), `AZOT
 | Nhiều đáp án 0/5 | click theo toạ độ cũ — dùng `setMultiSingle` (đo lại từng nút) |
 | Hết lượt / quá đông học sinh | chờ 60–90s, thử lại; đề giới hạn 1 lượt thì dừng và báo |
 | Sai mật khẩu đề | `enterExam` trả `wrong_password` — sửa `Mật khẩu bài thi` trong config.md |
+| Kẹt "Giám Sát / Vui lòng nhập thêm thông tin" | form & dialog nằm ngay trên URL `take-test`; `enterExam` điền theo `<label>` + **click chuột thật** cho nút dialog |
+| `Execution context was destroyed` khi nộp | trang điều hướng sau khi bấm Nộp bài; `submit()` đã bọc try/catch + tải lại trang kết quả để đọc điểm |
+| Điểm thấp bất thường (65/70) | khoá bank bị cắt cụt/khác chữ → dùng `banks/` dựng từ đề đã quét (`runs/e_<hash>_1.json`) + khớp tiền tố dài nhất; `verify` sẽ điền lại câu lỗi |
+| "Bạn đã hết lượt làm bài thi" | hết quota của đề → dừng, báo Discord (không thử lại vô ích) |
 
 ## Màn hình ảo khi không có màn hình thật
 

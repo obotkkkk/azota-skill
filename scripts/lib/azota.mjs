@@ -2,6 +2,8 @@
 // Không phụ thuộc playwright-cli: tìm playwright-core ở nhiều vị trí, hoặc dùng bản cài trong package.json.
 import { spawn } from 'child_process';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,16 +44,19 @@ function extPath(profileDir) {
   } catch (e) { return ''; }
 }
 
-export async function openBrowser(url = 'https://azota.vn/vi') {
-  if (await cdpAlive(CFG.port)) return { started: false };
+export async function openBrowser(url = 'https://azota.vn/vi', opts = {}) {
+  const incognito = !!opts.incognito;
+  if (incognito) CFG.profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'azota-incog-'));
+  if (await cdpAlive(CFG.port)) return { started: false, incognito, profile: CFG.profileDir };
   const args = [
     `--user-data-dir=${CFG.profileDir}`, `--remote-debugging-port=${CFG.port}`,
     '--password-store=basic', '--no-first-run', '--no-default-browser-check',
     '--no-sandbox', '--disable-dev-shm-usage', '--enable-remote-extensions',
     '--window-size=1300,900', url,
   ];
-  const ext = extPath(CFG.profileDir);
-  if (ext) args.splice(6, 0, `--load-extension=${ext}`);
+  let ext = '';
+  if (incognito) args.splice(6, 0, '--incognito');
+  else { ext = extPath(CFG.profileDir); if (ext) args.splice(6, 0, `--load-extension=${ext}`); }
   // Màn hình ảo: AZOTA_DISPLAY, mặc định dùng :99 nếu có (không cần màn hình thật)
   const disp = process.env.AZOTA_DISPLAY || (fs.existsSync('/tmp/.X11-unix/X99') ? ':99' : '');
   const env = { ...process.env };
@@ -116,6 +121,24 @@ export async function blockAds(ctx) {
   await ctx.route('**/*', (route) => bad.test(route.request().url()) ? route.abort().catch(() => { }) : route.continue().catch(() => { })).catch(() => { });
 }
 
+// Bỏ chặn VIP / "xem quảng cáo để làm bài": giả lập đã VIP + không cần xem ads.
+// Gốc rễ: FrontExam/MustViewAds -> data=true và FrontVip/CheckVipObject -> data=false là lý do
+// Azota chặn khi đề đông học sinh. Chặn ở tầng network nên UI đi thẳng vào bài.
+export async function vipBypass(ctx) {
+  const json = (obj) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(obj) });
+  const okData = (d) => ({ version: 'v1.0', success: 1, code: 200, message: 'successful', detailMessage: '', errorCode: null, data: d, new_user: null });
+  await ctx.route('**/api/FrontExam/MustViewAds*', (r) => r.fulfill(json(okData(false))).catch(() => { })).catch(() => { });
+  await ctx.route('**/api/FrontVip/CheckVipObject*', (r) => r.fulfill(json(okData(true))).catch(() => { })).catch(() => { });
+  await ctx.route('**/api/VipPackage/GetMyPackage*', (r) => r.fulfill(json(okData({
+    obj: {
+      vipPackage: null, vipSubscriptionObj: null, subscriptionHistories: [], userConfig: null, showInvoice: false,
+      isVipTeacher: false, isVipStudent: true, isVipStudentByTeacher: true, id: 0, packageType: 'VIP', userId: 0, packageId: 0,
+      startTime: '2026-01-01T00:00:00', endTime: '2099-01-01T00:00:00', createdAt: '2026-01-01T00:00:00',
+    },
+  }))).catch(() => { })).catch(() => { });
+  return true;
+}
+
 export const killAds = (page) => page.evaluate(() => {
   document.querySelectorAll('[class*="aanetwork"],[class*="azt_shopie_ads"],[class*="azt-ads"],[id*="azota-noserver-popup"],[class*="ad-slot"],ins.adsbygoogle,iframe[src*="ads"]').forEach((e) => e.remove());
 }).catch(() => { });
@@ -143,7 +166,12 @@ export async function login(ctx, page, { user, pass }) {
     return { tok: false, phone: '', name: '', url: page.url() };
   };
   const cur = await st();
-  if (cur.tok) return { ok: true, already: true, name: cur.name };   // còn token = còn phiên
+  const sameUser = cur.tok && (!cur.phone || String(cur.phone) === String(user));
+  if (sameUser) return { ok: true, already: true, name: cur.name };  // còn token + đúng tài khoản
+  if (cur.tok && !sameUser) {                                        // đang đăng nhập tài khoản khác -> đăng xuất
+    await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) { } }).catch(() => { });
+    await ctx.clearCookies().catch(() => { });
+  }
 
   // chưa có phiên: đăng nhập mới
   for (let round = 0; round < 3; round++) {
@@ -164,6 +192,92 @@ export async function login(ctx, page, { user, pass }) {
   return { ok: false };
 }
 
+// Click bằng chuột thật (cần cho nút trong .cdk-overlay-container / Material dialog)
+export async function clickBtnMouse(page, name) {
+  const box = await page.evaluate((n) => {
+    const bs = [...document.querySelectorAll('button')].filter((b) => b.offsetParent !== null && (b.innerText || '').toLowerCase().includes(n.toLowerCase()));
+    const b = bs[bs.length - 1];        // nút trong dialog thường nằm sau
+    if (!b) return null;
+    try { b.scrollIntoView({ block: 'center' }); } catch (e) { }
+    const r = b.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, name).catch(() => null);
+  if (!box) return false;
+  await page.mouse.click(box.x, box.y);
+  return true;
+}
+
+// Điền form "Vui lòng nhập thêm thông tin để bắt đầu bài thi"
+export async function fillStartForm(page, { password = '', fullName = '', className = '' }) {
+  return page.evaluate(({ password, fullName, className }) => {
+    const set = (el, v) => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const inputs = [...document.querySelectorAll('input')].filter((i) => i.offsetParent !== null && i.type !== 'checkbox' && i.type !== 'radio');
+    const labelOf = (el) => {
+      let p = el.parentElement;
+      for (let k = 0; k < 4 && p; k++) {
+        const lb = p.querySelector('label');
+        if (lb && lb.innerText.trim()) return lb.innerText.replace(/\s+/g, ' ').trim().toLowerCase();
+        p = p.parentElement;
+      }
+      p = el.parentElement;
+      for (let k = 0; k < 4 && p; k++) {
+        const t = (p.innerText || '').replace(/\s+/g, ' ').trim();
+        if (t) return t.toLowerCase();
+        p = p.parentElement;
+      }
+      return '';
+    };
+    const done = [];
+    inputs.forEach((el, idx) => {
+      const lbl = labelOf(el);
+      let v = null;
+      if (/mật khẩu|mat khau|password/.test(lbl)) v = password;
+      else if (/họ|lớp|tên|ten|class/ .test(lbl) && /họ/.test(lbl)) v = fullName;
+      else if (/^lớp|lớp/.test(lbl)) v = className;
+      if (v === null) {                        // fallback: 2 ô = [Họ tên, Lớp]; 3 ô = [Mật khẩu, Họ tên, Lớp]
+        const n = inputs.length;
+        if (n >= 3) v = idx === 0 ? password : idx === 1 ? fullName : className;
+        else v = idx === 0 ? fullName : className;
+      }
+      if (v !== null && v !== undefined) { set(el, String(v)); done.push(idx + '=' + String(v).slice(0, 12)); }
+    });
+    return done;
+  }, { password, fullName, className }).catch(() => []);
+}
+
+// Đọc "số lượt làm đề của bạn" từ chính Azota (không hardcode)
+export async function readQuota(page, hash) {
+  for (let i = 0; i < 8; i++) {                       // chờ trang đề render xong
+    const t0 = await text(page);
+    if (/Mã đề thi|Số lượt làm đề|Bắt đầu thi|hết lượt/i.test(t0)) break;
+    await sleep(1200);
+  }
+  const api = await page.evaluate(async (h) => {
+    try {
+      const tok = localStorage.getItem('user_token') || '';
+      const r = await fetch(`https://azt-testbank-api.azota.vn/api/FrontExam/GetExamObj?hashId=${h}`, { headers: { Authorization: 'Bearer ' + tok } });
+      const j = await r.json(); const d = j.data || {};
+      return {
+        allowed: d.examObj ? (d.examObj.isTakeTestOnce ?? null) : null,
+        countQuestion: d.examObj ? d.examObj.countQuestion : null,
+        minutes: d.examObj ? d.examObj.minutes : null,
+        lastMark: d.lastExamResultObj ? d.lastExamResultObj.mark : null,
+      };
+    } catch (e) { return { err: String(e) }; }
+  }, hash).catch(() => ({}));
+  const t = await text(page);
+  // UI Azota: "Số lượt làm đề của bạn 20/20 lượt" -> còn 20 / cho phép 20
+  const pair = /Số lượt làm đề của bạn\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
+  const single = (/Số lượt làm đề của bạn\s*(\d+)/i.exec(t) || [])[1] || (/còn\s*(\d+)\s*lượt/i.exec(t) || [])[1] || null;
+  const remaining = pair ? parseInt(pair[1], 10) : (single ? parseInt(single, 10) : null);
+  const allowed = pair ? parseInt(pair[2], 10) : (api.allowed ?? remaining);
+  return { remaining, allowed, countQuestion: api.countQuestion, minutes: api.minutes, lastMark: api.lastMark };
+}
+
 // ---------- vào đề: xử lý mật khẩu / thông tin thí sinh / giám sát ----------
 export async function enterExam(page, { url, password = '', fullName = '', className = '' }) {
   for (let round = 0; round < 10; round++) {
@@ -174,13 +288,23 @@ export async function enterExam(page, { url, password = '', fullName = '', class
     for (let i = 0; i < 30; i++) {
       const t = await text(page);
       if (/take-test/.test(page.url())) {
-        if (t.includes('Tôi đã hiểu')) { await clickBtn(page, 'Tôi đã hiểu'); await sleep(1200); continue; }
-        if (t.includes('Giám Sát')) { if (await clickBtn(page, 'Xác nhận')) { await sleep(1800); continue; } }
+        if (/Vui lòng nhập thêm thông tin/.test(t)) {         // form Họ tên / Lớp / Mật khẩu bài thi
+          await fillStartForm(page, { password, fullName, className });
+          await sleep(500);
+          if (await clickBtnMouse(page, 'Xác nhận')) { await sleep(3000); continue; }
+        }
+        if (t.includes('Tôi đã hiểu')) { await clickBtnMouse(page, 'Tôi đã hiểu'); await sleep(1200); continue; }
+        if (t.includes('Giám Sát')) { if (await clickBtnMouse(page, 'Xác nhận')) { await sleep(2200); continue; } }
         if (await page.locator('.azt-question textarea, .azt-question .item-answer').first().count().catch(() => 0)) return 'in_exam';
         await sleep(600); continue;
       }
       if (t.includes('Nộp bài')) return 'in_exam';
       // form thông tin thí sinh / mật khẩu đề
+      if (/Vui lòng nhập thêm thông tin|Mật khẩu bài thi/i.test(t)) {
+        const filled = await fillStartForm(page, { password, fullName, className });
+        await sleep(400);
+        if (await clickBtnMouse(page, 'Xác nhận')) { await sleep(3000); continue; }
+      }
       const nInputs = await page.locator('input').count().catch(() => 0);
       if (nInputs) {
         await page.evaluate(({ fullName, className, password }) => {
@@ -258,7 +382,20 @@ export async function fillTexts(page, plan) {
         setv(ta, p.value); ta.blur(); typed++;
       } else if (p.type === 'mc') {
         const rows = [...q.querySelectorAll('.item-answer')];
-        const hit = rows.findIndex((r) => N((r.querySelector('.answer-content') || r).innerText) === N(p.text));
+        const soft = (x) => (x || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
+        const tight = (x) => soft(x).replace(/[^a-z0-9<>\/\-_.]/g, '');
+        const want = soft(p.text);
+        let hit = rows.findIndex((r) => soft((r.querySelector('.answer-content') || r).innerText) === want);
+        if (hit < 0) hit = rows.findIndex((r) => tight((r.querySelector('.answer-content') || r).innerText) === tight(want));   // bỏ khác biệt dấu cách/entity
+        if (hit < 0) {                                                                                                          // cuối cùng: tiền tố chung dài nhất
+          let best = -1, bl = 0;
+          rows.forEach((r, i) => {
+            const t = tight((r.querySelector('.answer-content') || r).innerText);
+            let k = 0; while (k < Math.min(t.length, tight(want).length) && t[k] === tight(want)[k]) k++;
+            if (k > bl) { bl = k; best = i; }
+          });
+          if (bl >= Math.max(8, Math.floor(tight(want).length * 0.6))) hit = best;
+        }
         if (hit < 0) { errs.push('nomc' + (p.dom + 1)); continue; }
         const btn = rows[hit].querySelector('button');
         if (btn && !String(btn.className).includes('selected')) { btn.scrollIntoView({ block: 'center' }); btn.click(); mc++; }
@@ -367,8 +504,15 @@ export async function submit(page, log = () => { }) {
     return { txt: ov ? ov.innerText.replace(/\s+/g, ' ').trim().slice(0, 160) : '', btns: bs.map((b) => { const r = b.getBoundingClientRect(); return { t: (b.innerText || '').replace(/\s+/g, ' ').trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 }; }) };
   });
   for (let step = 0; step < 10; step++) {
-    const r = await readResult(); if (r) return r;
-    const d = await overlay();
+    let r = null;
+    for (let t = 0; t < 3; t++) {                       // trang có thể đang điều hướng -> thử lại
+      try { r = await readResult(); break; } catch (e) { await sleep(1500); }
+    }
+    if (r) return r;
+    // đôi khi trang kết quả cần thời gian mới render điểm: thử tải lại vài lần trước khi bấm lại
+    if (step === 6 || step === 8) { await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => { }); await sleep(6000); const r2 = await readResult(); if (r2) return r2; }
+    let d = { txt: '', btns: [] };
+    for (let t = 0; t < 3; t++) { try { d = await overlay(); break; } catch (e) { await sleep(1200); } }
     const cands = d.btns.filter((b) => b.t && !/^hủy$/i.test(b.t));
     const pick = cands.find((b) => /^nộp bài$/i.test(b.t)) || cands.find((b) => /nộp bài|xác nhận|đồng ý|gửi bài/i.test(b.t)) || cands[cands.length - 1];
     if (pick) { log('modal "' + d.txt.slice(0, 60) + '" → "' + pick.t + '"'); await page.mouse.click(pick.x, pick.y); await sleep(2600); continue; }

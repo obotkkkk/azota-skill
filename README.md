@@ -84,6 +84,35 @@ quét đề → khớp đáp án **theo nội dung** (đề Azota đảo câu + 
 
 `val`: `0` = Đúng, `1` = Sai. Chưa có bank → chạy `--dry` để lấy `runs/e_<hash>_1.json` (đề đã quét), viết bank rồi chạy lại.
 
+
+## Tính năng nâng cao
+
+```bash
+node scripts/azota_run.mjs --attempts=auto     # số lượt đọc từ chính đề (Số lượt làm đề của bạn x/y)
+node scripts/report.mjs --hash=<hash>          # báo cáo điểm từng lượt + thống kê + gửi Discord
+node scripts/apply_bank.mjs banks/<hash>.json  # điền đáp án cho lượt đang làm (không nộp)
+node scripts/submit_now.mjs                    # nộp ngay lượt đang làm
+node scripts/web.mjs                           # dashboard: số lượt/điểm + xem trực tiếp Azota (3s/ảnh)
+sudo tailscale funnel --bg 8787                # public dashboard qua Tailscale Funnel
+TARGET=20 LOG=/tmp/run.out bash scripts/watchdog.sh   # tự chạy tiếp nếu runner chết
+```
+
+- **vip-bypass**: giả lập `MustViewAds=false`, `CheckVipObject=true`, `GetMyPackage.isVipStudent=true`
+  → không bị chặn "xem quảng cáo / đề đông học sinh" (tắt bằng `AZOTA_VIP_BYPASS=0`).
+- **Chống DevTools** bật mặc định (`scripts/file.js`), tắt bằng `INJECT_FILE_JS=0`.
+- **Ẩn danh**: `--incognito` dùng profile tạm, không đụng profile thật của máy.
+- **Màn hình ảo**: `bash scripts/vdisplay.sh start` (Xvfb :99 + x11vnc :5900) cho máy không màn hình.
+
+## Kinh nghiệm thực chiến
+
+- Đề Azota **đảo thứ tự câu và phương án mỗi lượt** → khoá đáp án phải khớp **theo nội dung/ID**, không theo vị trí.
+- Form **"Vui lòng nhập thêm thông tin"** và popup **"Giám Sát"** xuất hiện ngay trên URL `take-test`; nút trong dialog
+  Material **chỉ ăn khi click chuột thật** (`page.mouse.click`), `element.click()` không có tác dụng.
+- Sau khi bấm **Nộp bài**, trang điều hướng → `page.evaluate` có thể ném *Execution context destroyed*; phải bọc
+  try/catch và tải lại trang kết quả để đọc điểm (đôi khi điểm cần vài giây mới render).
+- Khoá bank bị **cắt cụt** ở 60 ký tự (nguồn docx) → dùng cây khớp tiền tố dài nhất + `verify` điền lại câu lỗi;
+  tốt nhất là dựng bank từ đề đã quét (`runs/e_<hash>_1.json`) rồi đối chiếu text phương án.
+
 ## Ghi chú kỹ thuật (đã vấp thật)
 
 - Profile Chromium: tên hiển thị `azota` thường là thư mục `Profile 7`; phải truyền `--profile-directory="Profile 7"`.

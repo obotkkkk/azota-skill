@@ -127,3 +127,12 @@ TARGET=n LOG=/tmp/run.out bash $S/scripts/watchdog.sh
 - Thêm OCR/đọc ảnh cho câu hỏi có **hình** (đề `jv7sup` có câu “quan sát hình bên dưới”).
 - Tự dò câu sai bằng cách “flip thử” đáp án nghi vấn qua 1–2 lượt rồi khoá bank.
 - Hỗ trợ đề có **tự luận cần đính kèm file** (dùng `submit3` + `setInputFiles`).
+
+## Cập nhật 2026-11-30 — dọn máy + tự tạo profile
+- Đã xoá để giải phóng ~9.4 GB: `~/.cache/{chromium,spotify,bt,mozilla}` (8.5G), `~/.local/share/Trash` (2.2G), và toàn bộ `work/azota/*` cũ (ud_azota 775M, js/, dapan/, e_*.json, *.py prototype).
+- **`work/azota/ud_azota` không còn** (đường dẫn mặc định của `CFG.profileDir`). Đã thêm `ensureProfile()` trong `scripts/lib/azota.mjs`:
+  - tự copy `Local State` + thư mục profile từ `~/.config/chromium` (ưu tiên `Profile 7` = profile **azota**), **bỏ cache** (Cache, Code Cache, GPUCache, Service Worker, Session Storage…), bằng `rsync` (fallback `fs.cpSync`).
+  - gọi trong `openBrowser()` trước khi spawn Chromium; trả `profileCreated` trong kết quả.
+  - env: `AZOTA_PROFILE_SRC` (nguồn), `AZOTA_PROFILE_NAME` (tên profile cần tìm, mặc định `azota`).
+  - đo thực tế: **364 MB, ~2.7 giây**; test end-to-end OK (CDP Chrome/154, extension adblock load được, tab azota.vn mở đúng).
+- Dữ liệu còn lại: `banks/` (6 đề), `runs/` (20 lượt), `KIEN_THUC_TIN.md`, `FIX_DAP_AN.md`, `work/ocr/artifact/*.txt` (text OCR 3 SGK).
